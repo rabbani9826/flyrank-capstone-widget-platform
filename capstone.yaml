@@ -1,0 +1,19 @@
+
+project: flyrank-capstone-widget-platform
+
+run: docker compose up --build
+
+seed: npm run db:seed
+
+test: npm test
+
+base_url: http://localhost:5000
+
+endpoints:
+  - /api/auth/register
+  - /api/auth/login
+  - /api/widgets
+  - /api/public/widgets/:id/config
+  - /api/public/widgets/:id/submissions
+  - /api/dashboard/submissions
+  - /api/dashboard/stats
