@@ -1,0 +1,272 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    font-family: Inter, Arial, sans-serif;
+    background: #f3f1ff;
+    color: #202044;
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+.widget-container {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 35px 18px;
+}
+
+.feedback-card {
+    width: 100%;
+    max-width: 520px;
+    background: #ffffff;
+    padding: 38px;
+    border-radius: 18px;
+    box-shadow: 0 15px 45px rgba(36, 25, 90, 0.09);
+}
+
+.card-header {
+    margin-bottom: 28px;
+}
+
+.card-header h1 {
+    font-size: 28px;
+    margin: 0 0 10px;
+    color: #24204d;
+}
+
+.card-header p {
+    color: #77778b;
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 22px;
+}
+
+.form-group>label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #343451;
+}
+
+.required {
+    color: #e34b65;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+    width: 100%;
+    border: 1px solid #dedeea;
+    border-radius: 9px;
+    padding: 13px 14px;
+    font-size: 15px;
+    color: #252542;
+    background: #ffffff;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
+    border-color: #7055e8;
+    box-shadow: 0 0 0 3px rgba(112, 85, 232, 0.12);
+}
+
+.form-group textarea {
+    resize: vertical;
+    min-height: 110px;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.checkbox-label input {
+    width: 17px;
+    height: 17px;
+    accent-color: #7055e8;
+}
+
+.feedback-card>button,
+.success-card button {
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    padding: 15px;
+    margin-top: 8px;
+    background: #7055e8;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.feedback-card>button:hover,
+.success-card button:hover {
+    background: #5d42d1;
+    transform: translateY(-1px);
+}
+
+.feedback-card>button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.message {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 25px;
+    text-align: center;
+    font-size: 16px;
+}
+
+.error {
+    color: #c83245;
+    background: #fff0f1;
+    border: 1px solid #ffd3d8;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 18px;
+    font-size: 14px;
+}
+
+.success-card {
+    text-align: center;
+}
+
+.success-card h1 {
+    margin-bottom: 10px;
+}
+
+.success-card p {
+    color: #77778b;
+    line-height: 1.6;
+}
+
+.success-icon {
+    width: 65px;
+    height: 65px;
+    margin: 0 auto 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #e5f8ed;
+    color: #159653;
+    font-size: 35px;
+    font-weight: bold;
+    border-radius: 50%;
+}
+
+@media (max-width: 600px) {
+    .widget-container {
+        padding: 18px 12px;
+    }
+    .feedback-card {
+        padding: 25px 20px;
+    }
+    .card-header h1 {
+        font-size: 24px;
+    }
+}
+
+
+/* Dynamic Widget Form Fields */
+
+.feedback-card {
+    width: 100%;
+    max-width: 560px;
+    box-sizing: border-box;
+}
+
+.feedback-card label {
+    display: block;
+    width: 100%;
+    margin-top: 22px;
+    margin-bottom: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #25253d;
+}
+
+.feedback-card input,
+.feedback-card select,
+.feedback-card textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px 15px;
+    margin-bottom: 5px;
+    border: 1px solid #dedee8;
+    border-radius: 10px;
+    background: #fff;
+    color: #25253d;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+}
+
+.feedback-card input:focus,
+.feedback-card select:focus,
+.feedback-card textarea:focus {
+    border-color: #7051e8;
+    box-shadow: 0 0 0 3px rgba(112, 81, 232, 0.12);
+}
+
+.feedback-card textarea {
+    min-height: 120px;
+    resize: vertical;
+}
+
+.feedback-card button {
+    display: block;
+    width: 100%;
+    margin-top: 25px;
+    padding: 16px;
+    border: none;
+    border-radius: 10px;
+    background: #7051e8;
+    color: white;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.feedback-card button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+    .widget-container {
+        padding: 20px 12px;
+    }
+    .feedback-card {
+        padding: 24px;
+    }
+}
