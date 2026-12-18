@@ -3,20 +3,21 @@ import { createSubmission } from '../models/submissionModel.js';
 import { getGeoLocation } from '../services/geoLocationService.js';
 import { enqueueJob } from '../jobs/jobQueue.js';
 
-// Identify rating fields, including fields stored as type "number"
+// Identify rating fields using their type, name, or label
 function isRatingField(field) {
     const name = String(field ? .name || '').toLowerCase();
     const label = String(field ? .label || '').toLowerCase();
+    const type = String(field ? .type || '').toLowerCase();
 
     return (
-        field ? .type === 'rating' ||
+        type === 'rating' ||
         name === 'rating' ||
         label.includes('rating') ||
         label.includes('stars')
     );
 }
 
-// Validate submitted visitor data against widget configuration
+// Validate visitor data against the widget configuration
 function validateVisitorData(fields, visitorData) {
     if (!Array.isArray(fields)) {
         return {
@@ -37,9 +38,11 @@ function validateVisitorData(fields, visitorData) {
         // Required field validation
         if (
             field.required &&
-            (value === undefined ||
+            (
+                value === undefined ||
                 value === null ||
-                String(value).trim() === '')
+                String(value).trim() === ''
+            )
         ) {
             return {
                 valid: false,
@@ -47,7 +50,7 @@ function validateVisitorData(fields, visitorData) {
             };
         }
 
-        // Ignore empty optional fields
+        // Skip empty optional fields
         if (
             value === undefined ||
             value === null ||
@@ -56,7 +59,18 @@ function validateVisitorData(fields, visitorData) {
             continue;
         }
 
-        // Rating validation: integer from 1 to 5 only
+        // Reject objects and arrays
+        if (
+            typeof value === 'object' ||
+            typeof value === 'function'
+        ) {
+            return {
+                valid: false,
+                message: `${label} has an invalid value`
+            };
+        }
+
+        // Rating validation: whole number between 1 and 5
         if (isRatingField(field)) {
             const rating = Number(value);
 
@@ -72,17 +86,6 @@ function validateVisitorData(fields, visitorData) {
 
             cleanData[name] = rating;
             continue;
-        }
-
-        // Prevent objects and arrays as field values
-        if (
-            typeof value === 'object' ||
-            typeof value === 'function'
-        ) {
-            return {
-                valid: false,
-                message: `${label} has an invalid value`
-            };
         }
 
         // Email validation
@@ -115,7 +118,7 @@ function validateVisitorData(fields, visitorData) {
             continue;
         }
 
-        // Text, textarea and other supported fields
+        // Text and textarea fields
         cleanData[name] = String(value).trim();
     }
 
@@ -189,7 +192,7 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Get widget and its actual owner
+        // Retrieve widget and its actual owner
         const result = await pool.query(
             `SELECT id, tenant_id, fields
              FROM widgets
@@ -222,14 +225,14 @@ export async function createPublicSubmissionController(req, res) {
         // Geolocation failure must not block submission.
         const location = await getGeoLocation(req.ip);
 
-        // Save submission first
+        // Save submission to database
         const submission = await createSubmission({
             widget_id: widget.id,
             tenant_id: widget.tenant_id,
             visitor_data: validation.data,
             ip_address: req.ip,
-            country: location.country,
-            city: location.city
+            country: location ? .country ? ? null,
+            city: location ? .city ? ? null
         });
 
         if (!submission) {
@@ -239,8 +242,7 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Enqueue background work after successful database save.
-        // Queue failure must not undo the visitor submission.
+        // Queue background work after successful database save
         try {
             const job = await enqueueJob('submission_received', {
                 submission_id: submission.id,
@@ -251,6 +253,7 @@ export async function createPublicSubmissionController(req, res) {
             console.log(
                 `Submission notification job queued: ${job.id}`
             );
+
         } catch (jobError) {
             console.error(
                 'Could not enqueue submission job:',
