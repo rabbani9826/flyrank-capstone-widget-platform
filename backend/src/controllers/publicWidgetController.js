@@ -5,9 +5,13 @@ import { enqueueJob } from '../jobs/jobQueue.js';
 
 // Identify rating fields using their type, name, or label
 function isRatingField(field) {
-    const name = String(field ? .name || '').toLowerCase();
-    const label = String(field ? .label || '').toLowerCase();
-    const type = String(field ? .type || '').toLowerCase();
+    if (!field) {
+        return false;
+    }
+
+    const name = String(field.name || '').toLowerCase();
+    const label = String(field.label || '').toLowerCase();
+    const type = String(field.type || '').toLowerCase();
 
     return (
         type === 'rating' ||
@@ -17,7 +21,7 @@ function isRatingField(field) {
     );
 }
 
-// Validate visitor data against widget configuration
+// Validate visitor data against configured widget fields
 function validateVisitorData(fields, visitorData) {
     if (!Array.isArray(fields)) {
         return {
@@ -29,11 +33,14 @@ function validateVisitorData(fields, visitorData) {
     const cleanData = {};
 
     for (const field of fields) {
-        if (!field ? .name) continue;
+        if (!field || !field.name) {
+            continue;
+        }
 
         const name = field.name;
         const value = visitorData[name];
         const label = field.label || name;
+        const type = String(field.type || '').toLowerCase();
 
         // Required field validation
         if (
@@ -46,7 +53,7 @@ function validateVisitorData(fields, visitorData) {
         ) {
             return {
                 valid: false,
-                message: `${label} is required`
+                message: label + ' is required'
             };
         }
 
@@ -60,10 +67,13 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Reject objects and arrays
-        if (typeof value === 'object' || typeof value === 'function') {
+        if (
+            typeof value === 'object' ||
+            typeof value === 'function'
+        ) {
             return {
                 valid: false,
-                message: `${label} has an invalid value`
+                message: label + ' has an invalid value'
             };
         }
 
@@ -77,7 +87,7 @@ function validateVisitorData(fields, visitorData) {
             ) {
                 return {
                     valid: false,
-                    message: `${label} must be an integer between 1 and 5`
+                    message: label + ' must be an integer between 1 and 5'
                 };
             }
 
@@ -86,13 +96,13 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Email validation
-        if (String(field.type).toLowerCase() === 'email') {
+        if (type === 'email') {
             const email = String(value).trim();
 
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
                 return {
                     valid: false,
-                    message: `${label} must be a valid email address`
+                    message: label + ' must be a valid email address'
                 };
             }
 
@@ -101,13 +111,13 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Other number fields
-        if (String(field.type).toLowerCase() === 'number') {
+        if (type === 'number') {
             const number = Number(value);
 
             if (!Number.isFinite(number)) {
                 return {
                     valid: false,
-                    message: `${label} must be a valid number`
+                    message: label + ' must be a valid number'
                 };
             }
 
@@ -128,11 +138,17 @@ function validateVisitorData(fields, visitorData) {
 // Get a public widget by ID
 export async function getPublicWidgetController(req, res) {
     try {
-        const { id } = req.params;
+        const id = req.params.id;
 
         const result = await pool.query(
-            `SELECT id, title, description, widget_type,
-                    fields, button_text, status
+            `SELECT
+                id,
+                title,
+                description,
+                widget_type,
+                fields,
+                button_text,
+                status
              FROM widgets
              WHERE id = $1 AND status = 'active'`, [id]
         );
@@ -162,8 +178,11 @@ export async function getPublicWidgetController(req, res) {
 // Accept a public visitor submission
 export async function createPublicSubmissionController(req, res) {
     try {
-        const { id } = req.params;
-        const { visitor_data, honeypot } = req.body || {};
+        const id = req.params.id;
+        const body = req.body || {};
+
+        const visitor_data = body.visitor_data;
+        const honeypot = body.honeypot;
 
         // Validate visitor data structure
         if (!visitor_data ||
@@ -205,29 +224,9 @@ export async function createPublicSubmissionController(req, res) {
 
         const widget = result.rows[0];
 
-        // Normalize widget fields
-        const fields = Array.isArray(widget.fields) ?
-            widget.fields :
-            [];
-
-        // Extra protection for a rating submitted as "rating"
-        if (Object.prototype.hasOwnProperty.call(visitor_data, 'rating')) {
-            const rating = Number(visitor_data.rating);
-
-            if (!Number.isInteger(rating) ||
-                rating < 1 ||
-                rating > 5
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Rating must be an integer between 1 and 5'
-                });
-            }
-        }
-
-        // Validate all configured fields
+        // Validate submitted values against configured fields
         const validation = validateVisitorData(
-            fields,
+            widget.fields,
             visitor_data
         );
 
@@ -238,9 +237,28 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Get visitor location
-        // Geolocation failure must not block submission
-        const location = await getGeoLocation(req.ip);
+        // Get visitor location.
+        // Geolocation failure must not block submission.
+        let location = {
+            country: null,
+            city: null
+        };
+
+        try {
+            const geoResult = await getGeoLocation(req.ip);
+
+            if (geoResult) {
+                location = {
+                    country: geoResult.country || null,
+                    city: geoResult.city || null
+                };
+            }
+        } catch (geoError) {
+            console.error(
+                'Geolocation lookup failed:',
+                geoError.message
+            );
+        }
 
         // Save validated submission
         const submission = await createSubmission({
@@ -248,8 +266,8 @@ export async function createPublicSubmissionController(req, res) {
             tenant_id: widget.tenant_id,
             visitor_data: validation.data,
             ip_address: req.ip,
-            country: location ? .country ? ? null,
-            city: location ? .city ? ? null
+            country: location.country,
+            city: location.city
         });
 
         if (!submission) {
@@ -259,7 +277,8 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Queue background work after successful database save
+        // Queue background work after successful database save.
+        // Queue failure must not undo the visitor submission.
         try {
             const job = await enqueueJob('submission_received', {
                 submission_id: submission.id,
@@ -268,7 +287,7 @@ export async function createPublicSubmissionController(req, res) {
             });
 
             console.log(
-                `Submission notification job queued: ${job.id}`
+                'Submission notification job queued: ' + job.id
             );
 
         } catch (jobError) {
