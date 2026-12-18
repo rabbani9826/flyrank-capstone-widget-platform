@@ -17,7 +17,7 @@ function isRatingField(field) {
     );
 }
 
-// Validate visitor data against the widget configuration
+// Validate visitor data against widget configuration
 function validateVisitorData(fields, visitorData) {
     if (!Array.isArray(fields)) {
         return {
@@ -60,17 +60,14 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Reject objects and arrays
-        if (
-            typeof value === 'object' ||
-            typeof value === 'function'
-        ) {
+        if (typeof value === 'object' || typeof value === 'function') {
             return {
                 valid: false,
                 message: `${label} has an invalid value`
             };
         }
 
-        // Rating validation: whole number between 1 and 5
+        // Rating must be an integer between 1 and 5
         if (isRatingField(field)) {
             const rating = Number(value);
 
@@ -89,7 +86,7 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Email validation
-        if (field.type === 'email') {
+        if (String(field.type).toLowerCase() === 'email') {
             const email = String(value).trim();
 
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -104,7 +101,7 @@ function validateVisitorData(fields, visitorData) {
         }
 
         // Other number fields
-        if (field.type === 'number') {
+        if (String(field.type).toLowerCase() === 'number') {
             const number = Number(value);
 
             if (!Number.isFinite(number)) {
@@ -208,9 +205,29 @@ export async function createPublicSubmissionController(req, res) {
 
         const widget = result.rows[0];
 
-        // Validate submitted values against configured fields
+        // Normalize widget fields
+        const fields = Array.isArray(widget.fields) ?
+            widget.fields :
+            [];
+
+        // Extra protection for a rating submitted as "rating"
+        if (Object.prototype.hasOwnProperty.call(visitor_data, 'rating')) {
+            const rating = Number(visitor_data.rating);
+
+            if (!Number.isInteger(rating) ||
+                rating < 1 ||
+                rating > 5
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Rating must be an integer between 1 and 5'
+                });
+            }
+        }
+
+        // Validate all configured fields
         const validation = validateVisitorData(
-            widget.fields,
+            fields,
             visitor_data
         );
 
@@ -221,11 +238,11 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Get visitor location.
-        // Geolocation failure must not block submission.
+        // Get visitor location
+        // Geolocation failure must not block submission
         const location = await getGeoLocation(req.ip);
 
-        // Save submission to database
+        // Save validated submission
         const submission = await createSubmission({
             widget_id: widget.id,
             tenant_id: widget.tenant_id,
