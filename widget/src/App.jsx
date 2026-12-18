@@ -20,8 +20,7 @@ function getInitialForm(fields = []) {
 
 function App() {
     const params = new URLSearchParams(window.location.search);
-    const widgetId = params.get('id');
-
+    const widgetId = params.get('widgetId') || params.get('id');
     const [widget, setWidget] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
