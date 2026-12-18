@@ -5,6 +5,7 @@ import './style.css';
 const API_URL =
     import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+// Initialize form fields
 function getInitialForm(fields = []) {
     const initial = {};
 
@@ -21,6 +22,7 @@ function getInitialForm(fields = []) {
 function App() {
     const params = new URLSearchParams(window.location.search);
     const widgetId = params.get('widgetId') || params.get('id');
+
     const [widget, setWidget] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -55,10 +57,7 @@ function App() {
                 }
 
                 setWidget(data.widget);
-
-                setForm(
-                    getInitialForm(data.widget.fields)
-                );
+                setForm(getInitialForm(data.widget.fields));
 
             } catch (err) {
                 setError(err.message);
@@ -72,6 +71,17 @@ function App() {
 
     // Handle dynamic input changes
     function handleChange(name, value) {
+        const field = widget?.fields?.find(
+            (item) => item.name === name
+        );
+
+        // Restrict rating to integers from 1 to 5
+        if (field?.type === 'rating') {
+            if (!['1', '2', '3', '4', '5'].includes(value)) {
+                return;
+            }
+        }
+
         setForm((previous) => ({
             ...previous,
             [name]: value
@@ -82,14 +92,35 @@ function App() {
     async function handleSubmit(e) {
         e.preventDefault();
 
-        setSubmitting(true);
+        if (submitting) return;
+
         setError('');
 
-        try {
-            const fields = Array.isArray(widget.fields)
-                ? widget.fields
-                : [];
+        const fields = Array.isArray(widget?.fields)
+            ? widget.fields
+            : [];
 
+        // Validate rating before submission
+        for (const field of fields) {
+            if (field.type === 'rating') {
+                const rating = Number(form[field.name]);
+
+                if (
+                    !Number.isInteger(rating) ||
+                    rating < 1 ||
+                    rating > 5
+                ) {
+                    setError(
+                        `${field.label || field.name} must be between 1 and 5.`
+                    );
+                    return;
+                }
+            }
+        }
+
+        setSubmitting(true);
+
+        try {
             const visitorData = {};
 
             fields.forEach((field) => {
@@ -192,7 +223,7 @@ function App() {
                         'We value your feedback!'}
                 </p>
 
-                {/* Honeypot field - hidden from normal visitors */}
+                {/* Honeypot field - hidden from visitors */}
                 <div
                     aria-hidden="true"
                     style={{
@@ -263,7 +294,7 @@ function App() {
                         );
                     }
 
-                    // Rating
+                    // Rating: only 1 to 5
                     if (field.type === 'rating') {
                         return (
                             <React.Fragment key={field.name}>
@@ -284,17 +315,11 @@ function App() {
                                     }
                                     required={required}
                                 >
-                                    {[5, 4, 3, 2, 1].map(
-                                        (number) => (
-                                            <option
-                                                key={number}
-                                                value={number}
-                                            >
-                                                {number} Star
-                                                {number > 1 ? 's' : ''}
-                                            </option>
-                                        )
-                                    )}
+                                    <option value="5">5 Stars</option>
+                                    <option value="4">4 Stars</option>
+                                    <option value="3">3 Stars</option>
+                                    <option value="2">2 Stars</option>
+                                    <option value="1">1 Star</option>
                                 </select>
                             </React.Fragment>
                         );
