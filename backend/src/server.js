@@ -37,10 +37,14 @@ const PORT = process.env.PORT || 5000;
 app.use(helmet());
 
 // CORS configuration
+
+// CORS configuration
 const allowedOrigins = [
     'http://localhost:5173',
     'http://localhost:5174',
     'http://localhost:5175',
+    'https://widgetflow-public-widget.onrender.com',
+    'https://flyrank-capstone-widget-platform-tif8.onrender.com',
     process.env.FRONTEND_URL,
     process.env.CUSTOMER_SITE_URL
 ].filter(Boolean);
@@ -68,6 +72,7 @@ app.use(cors({
     ],
     credentials: true
 }));
+
 
 // JSON middleware
 app.use(express.json({ limit: '1mb' }));
