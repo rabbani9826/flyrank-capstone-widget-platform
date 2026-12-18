@@ -5,14 +5,26 @@ import './style.css';
 const API_URL =
     import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+// Identify rating fields, including fields stored as type "number"
+function isRatingField(field) {
+    const name = String(field?.name || '').toLowerCase();
+    const label = String(field?.label || '').toLowerCase();
+
+    return (
+        field?.type === 'rating' ||
+        name === 'rating' ||
+        label.includes('rating') ||
+        label.includes('stars')
+    );
+}
+
 // Initialize form fields
 function getInitialForm(fields = []) {
     const initial = {};
 
     fields.forEach((field) => {
         if (field.name) {
-            initial[field.name] =
-                field.type === 'rating' ? '5' : '';
+            initial[field.name] = isRatingField(field) ? '5' : '';
         }
     });
 
@@ -28,10 +40,7 @@ function App() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-
     const [form, setForm] = useState({});
-
-    // Honeypot spam protection
     const [honeypot, setHoneypot] = useState('');
 
     // Load public widget
@@ -57,10 +66,9 @@ function App() {
                 }
 
                 setWidget(data.widget);
-                setForm(getInitialForm(data.widget.fields));
-
+                setForm(getInitialForm(data.widget.fields || []));
             } catch (err) {
-                setError(err.message);
+                setError(err.message || 'Failed to load widget.');
             } finally {
                 setLoading(false);
             }
@@ -69,14 +77,14 @@ function App() {
         loadWidget();
     }, [widgetId]);
 
-    // Handle dynamic input changes
+    // Handle input changes
     function handleChange(name, value) {
         const field = widget?.fields?.find(
             (item) => item.name === name
         );
 
-        // Restrict rating to integers from 1 to 5
-        if (field?.type === 'rating') {
+        // Rating must always be an integer between 1 and 5
+        if (isRatingField(field)) {
             if (!['1', '2', '3', '4', '5'].includes(value)) {
                 return;
             }
@@ -100,10 +108,19 @@ function App() {
             ? widget.fields
             : [];
 
-        // Validate rating before submission
+        // Validate required fields and rating values
         for (const field of fields) {
-            if (field.type === 'rating') {
-                const rating = Number(form[field.name]);
+            if (!field.name) continue;
+
+            const value = form[field.name] ?? '';
+
+            if (field.required && String(value).trim() === '') {
+                setError(`${field.label || field.name} is required.`);
+                return;
+            }
+
+            if (isRatingField(field)) {
+                const rating = Number(value);
 
                 if (
                     !Number.isInteger(rating) ||
@@ -128,10 +145,10 @@ function App() {
 
                 const value = form[field.name] ?? '';
 
-                visitorData[field.name] =
-                    field.type === 'rating' ||
-                    field.type === 'number'
-                        ? Number(value)
+                visitorData[field.name] = isRatingField(field)
+                    ? Number(value)
+                    : field.type === 'number'
+                        ? (value === '' ? '' : Number(value))
                         : String(value).trim();
             });
 
@@ -144,7 +161,7 @@ function App() {
                     },
                     body: JSON.stringify({
                         visitor_data: visitorData,
-                        honeypot: honeypot
+                        honeypot
                     })
                 }
             );
@@ -160,15 +177,13 @@ function App() {
             setSuccess(true);
             setForm(getInitialForm(fields));
             setHoneypot('');
-
         } catch (err) {
-            setError(err.message);
+            setError(err.message || 'Submission failed.');
         } finally {
             setSubmitting(false);
         }
     }
 
-    // Loading state
     if (loading) {
         return (
             <div className="message">
@@ -177,7 +192,6 @@ function App() {
         );
     }
 
-    // Error state
     if (error && !widget) {
         return (
             <div className="message error">
@@ -186,16 +200,13 @@ function App() {
         );
     }
 
-    // Success state
     if (success) {
         return (
             <div className="message success">
                 <h1>Thank You!</h1>
-
                 <p>
                     Your response has been submitted successfully.
                 </p>
-
                 <button onClick={() => setSuccess(false)}>
                     Submit Another Response
                 </button>
@@ -203,7 +214,6 @@ function App() {
         );
     }
 
-    // Dynamic widget fields
     const fields = Array.isArray(widget?.fields)
         ? widget.fields
         : [];
@@ -219,11 +229,10 @@ function App() {
                 </h1>
 
                 <p>
-                    {widget?.description ||
-                        'We value your feedback!'}
+                    {widget?.description || 'We value your feedback!'}
                 </p>
 
-                {/* Honeypot field - hidden from visitors */}
+                {/* Honeypot spam protection */}
                 <div
                     aria-hidden="true"
                     style={{
@@ -243,9 +252,7 @@ function App() {
                         type="text"
                         name="company_website"
                         value={honeypot}
-                        onChange={(e) =>
-                            setHoneypot(e.target.value)
-                        }
+                        onChange={(e) => setHoneypot(e.target.value)}
                         tabIndex={-1}
                         autoComplete="off"
                     />
@@ -261,10 +268,7 @@ function App() {
                     if (!field.name) return null;
 
                     const value = form[field.name] ?? '';
-
-                    const label =
-                        field.label || field.name;
-
+                    const label = field.label || field.name;
                     const required = Boolean(field.required);
 
                     // Textarea
@@ -272,8 +276,7 @@ function App() {
                         return (
                             <React.Fragment key={field.name}>
                                 <label htmlFor={field.name}>
-                                    {label}
-                                    {required && ' *'}
+                                    {label}{required && ' *'}
                                 </label>
 
                                 <textarea
@@ -282,10 +285,7 @@ function App() {
                                     placeholder={field.placeholder || ''}
                                     value={value}
                                     onChange={(e) =>
-                                        handleChange(
-                                            field.name,
-                                            e.target.value
-                                        )
+                                        handleChange(field.name, e.target.value)
                                     }
                                     required={required}
                                     rows="5"
@@ -294,13 +294,12 @@ function App() {
                         );
                     }
 
-                    // Rating: only 1 to 5
-                    if (field.type === 'rating') {
+                    // Rating: always show only options 1 to 5
+                    if (isRatingField(field)) {
                         return (
                             <React.Fragment key={field.name}>
                                 <label htmlFor={field.name}>
-                                    {label}
-                                    {required && ' *'}
+                                    {label}{required && ' *'}
                                 </label>
 
                                 <select
@@ -308,10 +307,7 @@ function App() {
                                     name={field.name}
                                     value={value}
                                     onChange={(e) =>
-                                        handleChange(
-                                            field.name,
-                                            e.target.value
-                                        )
+                                        handleChange(field.name, e.target.value)
                                     }
                                     required={required}
                                 >
@@ -335,17 +331,14 @@ function App() {
                         'date'
                     ];
 
-                    const inputType = allowedTypes.includes(
-                        field.type
-                    )
+                    const inputType = allowedTypes.includes(field.type)
                         ? field.type
                         : 'text';
 
                     return (
                         <React.Fragment key={field.name}>
                             <label htmlFor={field.name}>
-                                {label}
-                                {required && ' *'}
+                                {label}{required && ' *'}
                             </label>
 
                             <input
@@ -355,12 +348,11 @@ function App() {
                                 placeholder={field.placeholder || ''}
                                 value={value}
                                 onChange={(e) =>
-                                    handleChange(
-                                        field.name,
-                                        e.target.value
-                                    )
+                                    handleChange(field.name, e.target.value)
                                 }
                                 required={required}
+                                min={field.min}
+                                max={field.max}
                             />
                         </React.Fragment>
                     );
