@@ -3,6 +3,128 @@ import { createSubmission } from '../models/submissionModel.js';
 import { getGeoLocation } from '../services/geoLocationService.js';
 import { enqueueJob } from '../jobs/jobQueue.js';
 
+// Identify rating fields, including fields stored as type "number"
+function isRatingField(field) {
+    const name = String(field ? .name || '').toLowerCase();
+    const label = String(field ? .label || '').toLowerCase();
+
+    return (
+        field ? .type === 'rating' ||
+        name === 'rating' ||
+        label.includes('rating') ||
+        label.includes('stars')
+    );
+}
+
+// Validate submitted visitor data against widget configuration
+function validateVisitorData(fields, visitorData) {
+    if (!Array.isArray(fields)) {
+        return {
+            valid: false,
+            message: 'Widget field configuration is invalid'
+        };
+    }
+
+    const cleanData = {};
+
+    for (const field of fields) {
+        if (!field ? .name) continue;
+
+        const name = field.name;
+        const value = visitorData[name];
+        const label = field.label || name;
+
+        // Required field validation
+        if (
+            field.required &&
+            (value === undefined ||
+                value === null ||
+                String(value).trim() === '')
+        ) {
+            return {
+                valid: false,
+                message: `${label} is required`
+            };
+        }
+
+        // Ignore empty optional fields
+        if (
+            value === undefined ||
+            value === null ||
+            value === ''
+        ) {
+            continue;
+        }
+
+        // Rating validation: integer from 1 to 5 only
+        if (isRatingField(field)) {
+            const rating = Number(value);
+
+            if (!Number.isInteger(rating) ||
+                rating < 1 ||
+                rating > 5
+            ) {
+                return {
+                    valid: false,
+                    message: `${label} must be an integer between 1 and 5`
+                };
+            }
+
+            cleanData[name] = rating;
+            continue;
+        }
+
+        // Prevent objects and arrays as field values
+        if (
+            typeof value === 'object' ||
+            typeof value === 'function'
+        ) {
+            return {
+                valid: false,
+                message: `${label} has an invalid value`
+            };
+        }
+
+        // Email validation
+        if (field.type === 'email') {
+            const email = String(value).trim();
+
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return {
+                    valid: false,
+                    message: `${label} must be a valid email address`
+                };
+            }
+
+            cleanData[name] = email;
+            continue;
+        }
+
+        // Other number fields
+        if (field.type === 'number') {
+            const number = Number(value);
+
+            if (!Number.isFinite(number)) {
+                return {
+                    valid: false,
+                    message: `${label} must be a valid number`
+                };
+            }
+
+            cleanData[name] = number;
+            continue;
+        }
+
+        // Text, textarea and other supported fields
+        cleanData[name] = String(value).trim();
+    }
+
+    return {
+        valid: true,
+        data: cleanData
+    };
+}
+
 // Get a public widget by ID
 export async function getPublicWidgetController(req, res) {
     try {
@@ -43,7 +165,7 @@ export async function createPublicSubmissionController(req, res) {
         const { id } = req.params;
         const { visitor_data, honeypot } = req.body || {};
 
-        // Validate visitor data
+        // Validate visitor data structure
         if (!visitor_data ||
             typeof visitor_data !== 'object' ||
             Array.isArray(visitor_data) ||
@@ -55,7 +177,7 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Spam protection using honeypot
+        // Honeypot spam protection
         if (
             honeypot !== undefined &&
             honeypot !== null &&
@@ -67,9 +189,9 @@ export async function createPublicSubmissionController(req, res) {
             });
         }
 
-        // Verify widget and obtain its actual owner
+        // Get widget and its actual owner
         const result = await pool.query(
-            `SELECT id, tenant_id
+            `SELECT id, tenant_id, fields
              FROM widgets
              WHERE id = $1 AND status = 'active'`, [id]
         );
@@ -83,7 +205,20 @@ export async function createPublicSubmissionController(req, res) {
 
         const widget = result.rows[0];
 
-        // Obtain visitor location.
+        // Validate submitted values against configured fields
+        const validation = validateVisitorData(
+            widget.fields,
+            visitor_data
+        );
+
+        if (!validation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: validation.message
+            });
+        }
+
+        // Get visitor location.
         // Geolocation failure must not block submission.
         const location = await getGeoLocation(req.ip);
 
@@ -91,7 +226,7 @@ export async function createPublicSubmissionController(req, res) {
         const submission = await createSubmission({
             widget_id: widget.id,
             tenant_id: widget.tenant_id,
-            visitor_data,
+            visitor_data: validation.data,
             ip_address: req.ip,
             country: location.country,
             city: location.city
